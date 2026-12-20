@@ -1,4 +1,4 @@
--- Delta Fully Automated Bank Vault Looping Script v3.98 (Moon Decal 8498174594 + Black Moon Tint + White Sun)
+-- Delta Fully Automated Bank Vault Looping Script v3.100 (Final Teleport +2 Y & 90° Forward Flip)
 local players = game:GetService("Players")
 local replicatedStorage = game:GetService("ReplicatedStorage")
 local runService = game:GetService("RunService")
@@ -696,7 +696,8 @@ local function runScript()
 		task.wait(0.4)
 		if not isRunning then continue end
 
-		humanoidRootPart.CFrame = CFrame.new(-62, 85.25, -336)
+		-- Teleport back to lobby (+2 Y higher + 90° forward flip)
+		humanoidRootPart.CFrame = CFrame.new(-62, 87.25, -336) * CFrame.Angles(math.rad(-90), 0, 0)
 
 		task.wait(0.6)
 	end
