@@ -1,0 +1,688 @@
+local players = game:GetService("Players")
+local replicatedStorage = game:GetService("ReplicatedStorage")
+local runService = game:GetService("RunService")
+local tweenService = game:GetService("TweenService")
+local player = players.LocalPlayer
+local firetouchinterest = firetouchinterest or function() end
+
+local IOS_FONT = Enum.Font.BuilderSans
+
+local function getCash()
+	local cashObj = player:FindFirstChild("TotalCashed")
+	if cashObj and cashObj:IsA("ValueBase") then
+		return tonumber(cashObj.Value) or 0
+	end
+	return 0
+end
+
+local initialCash = getCash()
+local baselineSet = false
+local sessionStartTime = tick()
+
+local function safeTween(obj, info, props)
+	if not obj or not obj.Parent then return end
+	pcall(function()
+		tweenService:Create(obj, info, props):Play()
+	end)
+end
+
+local function applyLiquidGlass(frame, cornerRadius, bgTransparency, strokeTransparency)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = cornerRadius or UDim.new(1, 0)
+	corner.Parent = frame
+
+	local gradient = Instance.new("UIGradient")
+	gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+		ColorSequenceKeypoint.new(0.38, Color3.fromRGB(236, 242, 252)),
+		ColorSequenceKeypoint.new(0.75, Color3.fromRGB(214, 224, 240)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(242, 247, 255))
+	})
+	gradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.05),
+		NumberSequenceKeypoint.new(0.45, 0.25),
+		NumberSequenceKeypoint.new(0.8, 0.12),
+		NumberSequenceKeypoint.new(1, 0.04)
+	})
+	gradient.Rotation = 115
+	gradient.Parent = frame
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 255, 255)
+	stroke.Transparency = strokeTransparency or 0.35
+	stroke.Thickness = 1.35
+	stroke.Parent = frame
+
+	frame.BackgroundColor3 = Color3.fromRGB(240, 245, 255)
+	frame.BackgroundTransparency = bgTransparency or 0.36
+	frame.BorderSizePixel = 0
+
+	return gradient, stroke
+end
+
+local playerGui = player:WaitForChild("PlayerGui")
+if playerGui:FindFirstChild("StatsGui") then
+	playerGui.StatsGui:Destroy()
+end
+
+local statsGui = Instance.new("ScreenGui")
+statsGui.Name = "StatsGui"
+statsGui.ResetOnSpawn = false
+statsGui.IgnoreGuiInset = true
+statsGui.Parent = playerGui
+
+local BASE_PILL_Y = 8
+local PILL_WIDTH = 248
+local PILL_HEIGHT = 52
+
+local statsFrame = Instance.new("Frame")
+statsFrame.Size = UDim2.new(0, PILL_WIDTH, 0, PILL_HEIGHT)
+statsFrame.Position = UDim2.new(1, -258, 0, BASE_PILL_Y)
+statsFrame.Active = true
+statsFrame.ZIndex = 3
+statsFrame.Parent = statsGui
+local pillGrad, pillStroke = applyLiquidGlass(statsFrame, UDim.new(1, 0), 0.36, 0.35)
+
+local cashLabel = Instance.new("TextLabel")
+cashLabel.Size = UDim2.new(1, -80, 0, 22)
+cashLabel.Position = UDim2.new(0, 15, 0, 4)
+cashLabel.BackgroundTransparency = 1
+cashLabel.Font = IOS_FONT
+cashLabel.TextSize = 15
+cashLabel.TextColor3 = Color3.fromRGB(16, 16, 20)
+cashLabel.TextXAlignment = Enum.TextXAlignment.Left
+cashLabel.ZIndex = statsFrame.ZIndex + 2
+cashLabel.Text = "$0"
+cashLabel.Parent = statsFrame
+
+local profitLabel = Instance.new("TextLabel")
+profitLabel.Size = UDim2.new(1, -80, 0, 15)
+profitLabel.Position = UDim2.new(0, 15, 0, 26)
+profitLabel.BackgroundTransparency = 1
+profitLabel.Font = IOS_FONT
+profitLabel.TextSize = 11
+profitLabel.TextColor3 = Color3.fromRGB(92, 214, 122)
+profitLabel.TextXAlignment = Enum.TextXAlignment.Left
+profitLabel.ZIndex = statsFrame.ZIndex + 2
+profitLabel.Text = "Profit: +$0 ($0/min)"
+profitLabel.Parent = statsFrame
+
+local grabberBar = Instance.new("TextButton")
+grabberBar.Size = UDim2.new(0, 72, 0, 14)
+grabberBar.Position = UDim2.new(0.5, -36, 1, -11)
+grabberBar.BackgroundColor3 = Color3.fromRGB(60, 65, 78)
+grabberBar.BackgroundTransparency = 1
+grabberBar.BorderSizePixel = 0
+grabberBar.AutoButtonColor = false
+grabberBar.Text = ""
+grabberBar.ZIndex = statsFrame.ZIndex + 4
+grabberBar.Parent = statsFrame
+
+local grabberPill = Instance.new("Frame")
+grabberPill.Size = UDim2.new(0, 28, 0, 3)
+grabberPill.Position = UDim2.new(0.5, -14, 0.5, 0)
+grabberPill.BackgroundColor3 = Color3.fromRGB(60, 65, 78)
+grabberPill.BackgroundTransparency = 0.65
+grabberPill.BorderSizePixel = 0
+grabberPill.ZIndex = grabberBar.ZIndex + 1
+grabberPill.Parent = grabberBar
+
+local grabberCorner = Instance.new("UICorner")
+grabberCorner.CornerRadius = UDim.new(1, 0)
+grabberCorner.Parent = grabberPill
+
+local OFF_TRACK_LIGHT = Color3.fromRGB(206, 212, 224)
+local OFF_TRACK_DARK = Color3.fromRGB(58, 64, 78)
+local OFF_TRACK_COLOR = OFF_TRACK_LIGHT
+local ON_TRACK_COLOR = Color3.fromRGB(52, 199, 89)
+
+local toggleButton = Instance.new("TextButton")
+toggleButton.Size = UDim2.new(0, 62, 0, 30)
+toggleButton.Position = UDim2.new(1, -70, 0.5, -15)
+toggleButton.BackgroundColor3 = OFF_TRACK_COLOR
+toggleButton.BackgroundTransparency = 0.14
+toggleButton.BorderSizePixel = 0
+toggleButton.AutoButtonColor = false
+toggleButton.ClipsDescendants = true
+toggleButton.ZIndex = statsFrame.ZIndex + 2
+toggleButton.Text = ""
+toggleButton.Parent = statsFrame
+
+local toggleCorner = Instance.new("UICorner")
+toggleCorner.CornerRadius = UDim.new(1, 0)
+toggleCorner.Parent = toggleButton
+
+local trackInnerStroke = Instance.new("UIStroke")
+trackInnerStroke.Color = Color3.fromRGB(255, 255, 255)
+trackInnerStroke.Transparency = 0.55
+trackInnerStroke.Thickness = 1
+trackInnerStroke.Parent = toggleButton
+
+local trackSheen = Instance.new("UIGradient")
+trackSheen.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(235, 240, 248)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(215, 222, 234))
+})
+trackSheen.Transparency = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0.25),
+	NumberSequenceKeypoint.new(0.5, 0.5),
+	NumberSequenceKeypoint.new(1, 0.25)
+})
+trackSheen.Rotation = 90
+trackSheen.Parent = toggleButton
+
+local REST_SIZE = UDim2.new(0, 36, 0, 26)
+local STRETCH_SIZE = UDim2.new(0, 38, 0, 26)
+
+local toggleKnob = Instance.new("Frame")
+toggleKnob.Size = REST_SIZE
+toggleKnob.Position = UDim2.new(0, 2, 0.5, -13)
+toggleKnob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+toggleKnob.BackgroundTransparency = 0.24
+toggleKnob.BorderSizePixel = 0
+toggleKnob.ClipsDescendants = true
+toggleKnob.ZIndex = toggleButton.ZIndex + 1
+toggleKnob.Parent = toggleButton
+
+local knobCorner = Instance.new("UICorner")
+knobCorner.CornerRadius = UDim.new(1, 0)
+knobCorner.Parent = toggleKnob
+
+local knobReflection = Instance.new("UIGradient")
+knobReflection.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+	ColorSequenceKeypoint.new(0.45, Color3.fromRGB(246, 250, 255)),
+	ColorSequenceKeypoint.new(0.65, Color3.fromRGB(224, 234, 246)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255))
+})
+knobReflection.Transparency = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0.08),
+	NumberSequenceKeypoint.new(0.5, 0.45),
+	NumberSequenceKeypoint.new(1, 0.18)
+})
+knobReflection.Rotation = 25
+knobReflection.Parent = toggleKnob
+
+local DRAWER_HEIGHT = 38
+local DRAWER_TOP_OFFSET = 6
+local MIN_WIDTH_SCALE = 0.16
+local OPEN_TIME = 0.42
+local CLOSE_TIME = 0.28
+local OPEN_FADE_WINDOW = 0.05
+local CLOSE_FADE_WINDOW = 0.05
+
+local settingsDrawer = Instance.new("Frame")
+settingsDrawer.Name = "SettingsDrawer"
+settingsDrawer.AnchorPoint = Vector2.new(0.5, 0)
+settingsDrawer.Size = UDim2.new(MIN_WIDTH_SCALE, 0, 0, 0)
+settingsDrawer.Position = UDim2.new(0.5, 0, 1, DRAWER_TOP_OFFSET)
+settingsDrawer.ClipsDescendants = true
+settingsDrawer.Visible = false
+settingsDrawer.Active = true
+settingsDrawer.ZIndex = statsFrame.ZIndex - 1
+settingsDrawer.Parent = statsFrame
+local drawerGrad, drawerStroke = applyLiquidGlass(settingsDrawer, UDim.new(1, 0), 0.36, 0.35)
+
+local settingsContent = Instance.new("Frame")
+settingsContent.Name = "SettingsContent"
+settingsContent.Size = UDim2.new(1, 0, 1, 0)
+settingsContent.Position = UDim2.new(0, 0, 0, 0)
+settingsContent.BackgroundTransparency = 1
+settingsContent.ZIndex = settingsDrawer.ZIndex + 2
+settingsContent.Parent = settingsDrawer
+
+local isDarkMode = false
+local THEME_TRANSITION_TIME = 0.85
+local THEME_BTN_SIZE = 28
+local THEME_BTN_POS = UDim2.new(0, 10, 0.5, -14)
+local LIGHT_BTN_COLOR = Color3.fromRGB(240, 245, 255)
+local DARK_BTN_COLOR = Color3.fromRGB(24, 28, 38)
+
+local SUN_DECAL_ID = "rbxassetid://8509432937"
+local MOON_DECAL_ID = "rbxassetid://8498174594"
+
+local themeButton = Instance.new("TextButton")
+themeButton.Name = "ThemeCircleButton"
+themeButton.Size = UDim2.new(0, THEME_BTN_SIZE, 0, THEME_BTN_SIZE)
+themeButton.Position = THEME_BTN_POS
+themeButton.BackgroundColor3 = LIGHT_BTN_COLOR
+themeButton.BackgroundTransparency = 0.36
+themeButton.BorderSizePixel = 0
+themeButton.AutoButtonColor = false
+themeButton.ClipsDescendants = true
+themeButton.Text = ""
+themeButton.ZIndex = settingsContent.ZIndex + 1
+themeButton.Parent = settingsContent
+local themeGrad, themeStroke = applyLiquidGlass(themeButton, UDim.new(1, 0), 0.36, 0.42)
+
+local moonDecal = Instance.new("ImageLabel")
+moonDecal.Name = "MoonDecal"
+moonDecal.Size = UDim2.new(0, 16, 0, 16)
+moonDecal.Position = UDim2.new(0.5, -8, 0.5, -8)
+moonDecal.BackgroundTransparency = 1
+moonDecal.BorderSizePixel = 0
+moonDecal.Image = MOON_DECAL_ID
+moonDecal.ImageColor3 = Color3.fromRGB(0, 0, 0)
+moonDecal.ImageTransparency = 0
+moonDecal.ScaleType = Enum.ScaleType.Fit
+moonDecal.ZIndex = themeButton.ZIndex + 2
+moonDecal.Parent = themeButton
+
+local sunDecal = Instance.new("ImageLabel")
+sunDecal.Name = "SunDecal"
+sunDecal.Size = UDim2.new(0, 16, 0, 16)
+sunDecal.Position = UDim2.new(0.5, -8, 0.5, -8)
+sunDecal.BackgroundTransparency = 1
+sunDecal.BorderSizePixel = 0
+sunDecal.Image = SUN_DECAL_ID
+sunDecal.ImageColor3 = Color3.fromRGB(255, 255, 255)
+sunDecal.ImageTransparency = 1
+sunDecal.ScaleType = Enum.ScaleType.Fit
+sunDecal.ZIndex = themeButton.ZIndex + 2
+sunDecal.Parent = themeButton
+
+local isRunning = false
+local animGeneration = 0
+local isSettingsOpen = false
+local SWIPE_THRESHOLD = 10
+local drawerTimeline = 0
+
+local function animateSwitch(active)
+	animGeneration += 1
+	local gen = animGeneration
+
+	local restPos = active and UDim2.new(1, -40, 0.5, -13) or UDim2.new(0, 2, 0.5, -13)
+	local targetTrackColor = active and ON_TRACK_COLOR or OFF_TRACK_COLOR
+
+	safeTween(toggleButton, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+		BackgroundColor3 = targetTrackColor,
+		BackgroundTransparency = active and 0.06 or 0.14
+	})
+
+	safeTween(knobReflection, TweenInfo.new(0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+		Rotation = active and -25 or 25
+	})
+
+	safeTween(toggleKnob, TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+		Size = STRETCH_SIZE,
+		BackgroundTransparency = 0.32
+	})
+
+	safeTween(toggleKnob, TweenInfo.new(0.36, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Position = restPos
+	})
+
+	task.delay(0.16, function()
+		if animGeneration == gen then
+			safeTween(toggleKnob, TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+				Size = REST_SIZE,
+				BackgroundTransparency = 0.24
+			})
+		end
+	end)
+end
+
+local function tweenThemeVisuals(dark)
+	isDarkMode = dark
+	OFF_TRACK_COLOR = dark and OFF_TRACK_DARK or OFF_TRACK_LIGHT
+
+	local slowInfo = TweenInfo.new(THEME_TRANSITION_TIME, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+
+	for _, grad in ipairs({ pillGrad, drawerGrad, themeGrad }) do
+		if grad then
+			pcall(function()
+				grad.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255))
+			end)
+		end
+	end
+
+	safeTween(statsFrame, slowInfo, {
+		BackgroundColor3 = dark and Color3.fromRGB(24, 28, 38) or LIGHT_BTN_COLOR,
+		BackgroundTransparency = dark and 0.38 or 0.36
+	})
+	safeTween(settingsDrawer, slowInfo, {
+		BackgroundColor3 = dark and Color3.fromRGB(24, 28, 38) or LIGHT_BTN_COLOR
+	})
+	safeTween(themeButton, slowInfo, {
+		BackgroundColor3 = dark and DARK_BTN_COLOR or LIGHT_BTN_COLOR,
+		BackgroundTransparency = dark and 0.38 or 0.36
+	})
+	safeTween(cashLabel, slowInfo, {
+		TextColor3 = dark and Color3.fromRGB(248, 250, 255) or Color3.fromRGB(16, 16, 20)
+	})
+
+	if pillStroke then
+		safeTween(pillStroke, slowInfo, {
+			Color = dark and Color3.fromRGB(95, 115, 155) or Color3.fromRGB(255, 255, 255),
+			Transparency = dark and 0.72 or 0.35
+		})
+	end
+	if drawerStroke then
+		safeTween(drawerStroke, slowInfo, {
+			Color = dark and Color3.fromRGB(95, 115, 155) or Color3.fromRGB(255, 255, 255),
+			Transparency = dark and 0.72 or 0.35
+		})
+	end
+	if themeStroke then
+		safeTween(themeStroke, slowInfo, {
+			Color = dark and Color3.fromRGB(95, 115, 155) or Color3.fromRGB(255, 255, 255),
+			Transparency = dark and 0.72 or 0.42
+		})
+	end
+	if trackInnerStroke then
+		safeTween(trackInnerStroke, slowInfo, {
+			Color = dark and Color3.fromRGB(95, 115, 155) or Color3.fromRGB(255, 255, 255),
+			Transparency = dark and 0.78 or 0.55
+		})
+	end
+
+	if not isRunning then
+		safeTween(toggleButton, slowInfo, { BackgroundColor3 = OFF_TRACK_COLOR })
+	end
+
+	safeTween(moonDecal, slowInfo, { ImageTransparency = dark and 1 or 0 })
+	safeTween(sunDecal, slowInfo, { ImageTransparency = dark and 0 or 1 })
+end
+
+local function smoothStep(current, target, speed, dt)
+	local alpha = math.clamp(speed * dt, 0, 1)
+	return current + (target - current) * alpha
+end
+
+local function smoothColor(current, target, speed, dt)
+	local alpha = math.clamp(speed * dt, 0, 1)
+	return current:Lerp(target, alpha)
+end
+
+local function easeOutCubic(t)
+	local inv = 1 - math.clamp(t, 0, 1)
+	return 1 - (inv * inv * inv)
+end
+
+local function setSettingsDrawerOpen(open)
+	isSettingsOpen = open
+end
+
+local renderConn
+renderConn = runService.RenderStepped:Connect(function(dt)
+	if not statsGui or not statsGui.Parent then
+		if renderConn then
+			renderConn:Disconnect()
+		end
+		return
+	end
+
+	dt = math.min(dt, 0.05)
+
+	statsFrame.Position = UDim2.new(1, -258, 0, BASE_PILL_Y)
+
+	if isSettingsOpen then
+		drawerTimeline = math.min(1, drawerTimeline + (dt / OPEN_TIME))
+	else
+		drawerTimeline = math.max(0, drawerTimeline - (dt / CLOSE_TIME))
+	end
+
+	if isSettingsOpen or drawerTimeline > 0 then
+		if not settingsDrawer.Visible then
+			settingsDrawer.Visible = true
+		end
+
+		local hT = math.clamp(drawerTimeline * 1.45, 0, 1)
+		local wT = math.clamp((drawerTimeline - 0.12) / 0.88, 0, 1)
+
+		local hEase = easeOutCubic(hT)
+		local wEase = easeOutCubic(wT)
+
+		local curWScale = MIN_WIDTH_SCALE + ((1 - MIN_WIDTH_SCALE) * wEase)
+		local curH = DRAWER_HEIGHT * hEase
+
+		local fadeFactor
+		if isSettingsOpen then
+			local elapsedOpenTime = drawerTimeline * OPEN_TIME
+			fadeFactor = math.clamp(elapsedOpenTime / OPEN_FADE_WINDOW, 0, 1)
+		else
+			local remainingCloseTime = drawerTimeline * CLOSE_TIME
+			fadeFactor = math.clamp(remainingCloseTime / CLOSE_FADE_WINDOW, 0, 1)
+		end
+
+		settingsDrawer.ClipsDescendants = drawerTimeline < 0.99
+		settingsDrawer.Size = UDim2.new(curWScale, 0, 0, math.max(curH, 0))
+		settingsDrawer.Position = UDim2.new(0.5, 0, 1, DRAWER_TOP_OFFSET)
+		settingsDrawer.BackgroundTransparency = 1 - ((isDarkMode and 0.62 or 0.64) * fadeFactor)
+	else
+		if settingsDrawer.Visible then
+			settingsDrawer.Visible = false
+			drawerTimeline = 0
+			settingsDrawer.ClipsDescendants = true
+			settingsDrawer.Size = UDim2.new(MIN_WIDTH_SCALE, 0, 0, 0)
+		end
+	end
+
+	local targetGrabberCol = isSettingsOpen and Color3.fromRGB(52, 199, 89) or (isDarkMode and Color3.fromRGB(185, 194, 214) or Color3.fromRGB(60, 65, 78))
+	local targetGrabberTrans = isSettingsOpen and 0.25 or 0.65
+	local targetGrabberW = isSettingsOpen and 36 or 28
+
+	grabberPill.BackgroundColor3 = smoothColor(grabberPill.BackgroundColor3, targetGrabberCol, 20, dt)
+	grabberPill.BackgroundTransparency = smoothStep(grabberPill.BackgroundTransparency, targetGrabberTrans, 20, dt)
+	local currentGrabberW = smoothStep(grabberPill.Size.X.Offset, targetGrabberW, 20, dt)
+	grabberPill.Size = UDim2.new(0, currentGrabberW, 0, 3)
+	grabberPill.Position = UDim2.new(0.5, -currentGrabberW * 0.5, 0.5, 0)
+end)
+
+local function attachSwipeTracker(targetGui)
+	targetGui.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			local startY = input.Position.Y
+			local didSwipe = false
+
+			local changedConn
+			local endedConn
+
+			changedConn = input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.Change then
+					local deltaY = input.Position.Y - startY
+					if deltaY >= SWIPE_THRESHOLD and not isSettingsOpen then
+						didSwipe = true
+						setSettingsDrawerOpen(true)
+					elseif deltaY <= -SWIPE_THRESHOLD and isSettingsOpen then
+						didSwipe = true
+						setSettingsDrawerOpen(false)
+					end
+				end
+			end)
+
+			endedConn = input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					local deltaY = input.Position.Y - startY
+					if not didSwipe then
+						if deltaY >= SWIPE_THRESHOLD and not isSettingsOpen then
+							setSettingsDrawerOpen(true)
+						elseif deltaY <= -SWIPE_THRESHOLD and isSettingsOpen then
+							setSettingsDrawerOpen(false)
+						end
+					end
+					if changedConn then changedConn:Disconnect() end
+					if endedConn then endedConn:Disconnect() end
+				end
+			end)
+		end
+	end)
+end
+
+attachSwipeTracker(statsFrame)
+attachSwipeTracker(settingsDrawer)
+attachSwipeTracker(grabberBar)
+
+grabberBar.MouseButton1Click:Connect(function()
+	setSettingsDrawerOpen(not isSettingsOpen)
+end)
+
+themeButton.MouseButton1Click:Connect(function()
+	tweenThemeVisuals(not isDarkMode)
+end)
+
+toggleButton.MouseButton1Down:Connect(function()
+	safeTween(toggleKnob, TweenInfo.new(0.14, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+		Size = STRETCH_SIZE,
+		BackgroundTransparency = 0.32
+	})
+end)
+
+toggleButton.MouseButton1Click:Connect(function()
+	isRunning = not isRunning
+	animateSwitch(isRunning)
+end)
+
+task.spawn(function()
+	while statsGui and statsGui.Parent do
+		local currentCash = getCash()
+		if not baselineSet and currentCash > 0 then
+			initialCash = currentCash
+			baselineSet = true
+			sessionStartTime = tick()
+		end
+
+		local profit = currentCash - initialCash
+		local elapsedMinutes = math.max((tick() - sessionStartTime) / 60, 0.016)
+		local profitPerMinute = math.floor(profit / elapsedMinutes)
+
+		cashLabel.Text = "$" .. tostring(currentCash)
+		profitLabel.Text = string.format("Profit: +$%s ($%s/min)", tostring(profit), tostring(profitPerMinute))
+
+		task.wait(0.5)
+	end
+end)
+
+local function runScript()
+	while true do
+		if not isRunning then
+			task.wait(0.2)
+			continue
+		end
+
+		local character = player.Character or player.CharacterAdded:Wait()
+		local humanoidRootPart = character:WaitForChild("HumanoidRootPart")
+
+		local vaultEntrance = workspace:FindFirstChild("Gameplay")
+			and workspace.Gameplay:FindFirstChild("Bank")
+			and workspace.Gameplay.Bank:FindFirstChild("VaultEntrance")
+			and workspace.Gameplay.Bank.VaultEntrance:FindFirstChild("TouchInterest")
+
+		if vaultEntrance and vaultEntrance.Parent and vaultEntrance.Parent:IsA("BasePart") then
+			firetouchinterest(humanoidRootPart, vaultEntrance.Parent, 0)
+			task.wait(0.1)
+			firetouchinterest(humanoidRootPart, vaultEntrance.Parent, 1)
+		end
+
+		task.wait(0.8)
+		if not isRunning then continue end
+
+		local suitcase = nil
+		while not suitcase and isRunning do
+			suitcase = workspace:FindFirstChild("Gameplay")
+				and workspace.Gameplay:FindFirstChild("TheVault")
+				and workspace.Gameplay.TheVault:FindFirstChild("Level")
+				and workspace.Gameplay.TheVault.Level:FindFirstChild("End")
+				and workspace.Gameplay.TheVault.Level.End:FindFirstChild("Suitcase")
+
+			if not suitcase then
+				task.wait(0.1)
+			end
+		end
+
+		if not isRunning then continue end
+
+		local suitcaseCFrame = nil
+		local verifyAttempts = 0
+		while not suitcaseCFrame and verifyAttempts < 5 and isRunning do
+			if suitcase and suitcase.Parent then
+				if suitcase:IsA("BasePart") then
+					suitcaseCFrame = suitcase.CFrame
+				elseif suitcase:IsA("Model") and suitcase.PrimaryPart then
+					suitcaseCFrame = suitcase:GetPrimaryPartCFrame()
+				elseif suitcase:IsA("Model") then
+					local part = suitcase:FindFirstChildWhichIsA("BasePart", true)
+					if part then suitcaseCFrame = part.CFrame end
+				end
+			end
+
+			if not suitcaseCFrame then
+				verifyAttempts = verifyAttempts + 1
+				task.wait(0.05)
+				suitcase = workspace:FindFirstChild("Gameplay")
+					and workspace.Gameplay:FindFirstChild("TheVault")
+					and workspace.Gameplay.TheVault:FindFirstChild("Level")
+					and workspace.Gameplay.TheVault.Level:FindFirstChild("End")
+					and workspace.Gameplay.TheVault.Level.End:FindFirstChild("Suitcase")
+			else
+				break
+			end
+		end
+
+		if not isRunning then continue end
+
+		if not suitcaseCFrame then
+			suitcaseCFrame = humanoidRootPart.CFrame
+		end
+
+		humanoidRootPart.CFrame = suitcaseCFrame
+
+		local closestMoney = nil
+		local startTime = tick()
+
+		while not closestMoney and isRunning do
+			if tick() - startTime > 10 then break end
+
+			local itemsFolder = workspace:FindFirstChild("Entities") and workspace.Entities:FindFirstChild("Items")
+			if itemsFolder then
+				local shortestDistance = 15
+
+				for _, item in ipairs(itemsFolder:GetChildren()) do
+					if item.Name == "Money" or item.Name == "Money1" then
+						local partToCheck = item:IsA("BasePart") and item or item:FindFirstChildWhichIsA("BasePart", true)
+						if partToCheck then
+							local dist = (partToCheck.Position - humanoidRootPart.Position).Magnitude
+							if dist <= shortestDistance then
+								shortestDistance = dist
+								closestMoney = item
+							end
+						end
+					end
+				end
+			end
+
+			if not closestMoney then
+				task.wait(0.1)
+			end
+		end
+
+		if not isRunning then continue end
+
+		if closestMoney then
+			closestMoney.Name = "Money1"
+
+			local success, err = pcall(function()
+				local args = {
+					"gameplay.grabItemAsAnimal",
+					{
+						targetPart = workspace.Entities.Items.Money1
+					}
+				}
+				replicatedStorage:WaitForChild("Libs"):WaitForChild("Events"):WaitForChild("RemoteEvent"):FireServer(unpack(args))
+			end)
+			if not success then
+				warn("Failed to fire grabItemAsAnimal:", err)
+			end
+		end
+
+		task.wait(0.4)
+		if not isRunning then continue end
+
+		humanoidRootPart.CFrame = CFrame.new(-62, 85.25, -336)
+
+		task.wait(0.6)
+	end
+end
+
+task.spawn(runScript)
