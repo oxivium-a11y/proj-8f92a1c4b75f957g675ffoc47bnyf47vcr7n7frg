@@ -1,3 +1,4 @@
+-- Delta Fully Automated Bank Vault Looping Script v3.98 (Moon Decal 8498174594 + Black Moon Tint + White Sun)
 local players = game:GetService("Players")
 local replicatedStorage = game:GetService("ReplicatedStorage")
 local runService = game:GetService("RunService")
@@ -5,8 +6,10 @@ local tweenService = game:GetService("TweenService")
 local player = players.LocalPlayer
 local firetouchinterest = firetouchinterest or function() end
 
+-- Closest available clean geometric sans font in Roblox to Apple's SF UI
 local IOS_FONT = Enum.Font.BuilderSans
 
+-- Safe getter for TotalCashed IntValue directly under player
 local function getCash()
 	local cashObj = player:FindFirstChild("TotalCashed")
 	if cashObj and cashObj:IsA("ValueBase") then
@@ -15,6 +18,7 @@ local function getCash()
 	return 0
 end
 
+-- Initialize baseline cash and session timer for profit rate calculation
 local initialCash = getCash()
 local baselineSet = false
 local sessionStartTime = tick()
@@ -26,6 +30,7 @@ local function safeTween(obj, info, props)
 	end)
 end
 
+-- Clean liquid-glass container without a separate overlay sheet on top
 local function applyLiquidGlass(frame, cornerRadius, bgTransparency, strokeTransparency)
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = cornerRadius or UDim.new(1, 0)
@@ -60,6 +65,7 @@ local function applyLiquidGlass(frame, cornerRadius, bgTransparency, strokeTrans
 	return gradient, stroke
 end
 
+-- Create Persistent Stats GUI with IgnoreGuiInset enabled
 local playerGui = player:WaitForChild("PlayerGui")
 if playerGui:FindFirstChild("StatsGui") then
 	playerGui.StatsGui:Destroy()
@@ -71,6 +77,7 @@ statsGui.ResetOnSpawn = false
 statsGui.IgnoreGuiInset = true
 statsGui.Parent = playerGui
 
+-- Background Stats Pill Frame (Liquid Glass + Swipe Target)
 local BASE_PILL_Y = 8
 local PILL_WIDTH = 248
 local PILL_HEIGHT = 52
@@ -83,6 +90,7 @@ statsFrame.ZIndex = 3
 statsFrame.Parent = statsGui
 local pillGrad, pillStroke = applyLiquidGlass(statsFrame, UDim.new(1, 0), 0.36, 0.35)
 
+-- Main Value Label (Total Cashed - iOS SF-style display)
 local cashLabel = Instance.new("TextLabel")
 cashLabel.Size = UDim2.new(1, -80, 0, 22)
 cashLabel.Position = UDim2.new(0, 15, 0, 4)
@@ -95,6 +103,7 @@ cashLabel.ZIndex = statsFrame.ZIndex + 2
 cashLabel.Text = "$0"
 cashLabel.Parent = statsFrame
 
+-- Subtitle Label (Profit & Per Minute Rate - Light Green)
 local profitLabel = Instance.new("TextLabel")
 profitLabel.Size = UDim2.new(1, -80, 0, 15)
 profitLabel.Position = UDim2.new(0, 15, 0, 26)
@@ -107,6 +116,7 @@ profitLabel.ZIndex = statsFrame.ZIndex + 2
 profitLabel.Text = "Profit: +$0 ($0/min)"
 profitLabel.Parent = statsFrame
 
+-- Grabber Button at Bottom Center of Pill (Swipe or Tap to Toggle Drawer)
 local grabberBar = Instance.new("TextButton")
 grabberBar.Size = UDim2.new(0, 72, 0, 14)
 grabberBar.Position = UDim2.new(0.5, -36, 1, -11)
@@ -131,6 +141,7 @@ local grabberCorner = Instance.new("UICorner")
 grabberCorner.CornerRadius = UDim.new(1, 0)
 grabberCorner.Parent = grabberPill
 
+-- --- SWITCH TRACK (Contained Knob via ClipsDescendants) ---
 local OFF_TRACK_LIGHT = Color3.fromRGB(206, 212, 224)
 local OFF_TRACK_DARK = Color3.fromRGB(58, 64, 78)
 local OFF_TRACK_COLOR = OFF_TRACK_LIGHT
@@ -172,6 +183,7 @@ trackSheen.Transparency = NumberSequence.new({
 trackSheen.Rotation = 90
 trackSheen.Parent = toggleButton
 
+-- --- BORDERLESS CAPSULE THUMB (Stays Inside Track) ---
 local REST_SIZE = UDim2.new(0, 36, 0, 26)
 local STRETCH_SIZE = UDim2.new(0, 38, 0, 26)
 
@@ -204,6 +216,7 @@ knobReflection.Transparency = NumberSequence.new({
 knobReflection.Rotation = 25
 knobReflection.Parent = toggleKnob
 
+-- --- ASYMMETRIC LIQUID GLASS DROP-DOWN BAR ---
 local DRAWER_HEIGHT = 38
 local DRAWER_TOP_OFFSET = 6
 local MIN_WIDTH_SCALE = 0.16
@@ -232,6 +245,7 @@ settingsContent.BackgroundTransparency = 1
 settingsContent.ZIndex = settingsDrawer.ZIndex + 2
 settingsContent.Parent = settingsDrawer
 
+-- --- LEFT-SIDE CIRCULAR LIQUID GLASS MOON / SUN DECAL BUTTON ---
 local isDarkMode = false
 local THEME_TRANSITION_TIME = 0.85
 local THEME_BTN_SIZE = 28
@@ -256,6 +270,7 @@ themeButton.ZIndex = settingsContent.ZIndex + 1
 themeButton.Parent = settingsContent
 local themeGrad, themeStroke = applyLiquidGlass(themeButton, UDim.new(1, 0), 0.36, 0.42)
 
+-- Black-tinted Moon icon (shown in light mode so clicking switches to dark mode)
 local moonDecal = Instance.new("ImageLabel")
 moonDecal.Name = "MoonDecal"
 moonDecal.Size = UDim2.new(0, 16, 0, 16)
@@ -269,6 +284,7 @@ moonDecal.ScaleType = Enum.ScaleType.Fit
 moonDecal.ZIndex = themeButton.ZIndex + 2
 moonDecal.Parent = themeButton
 
+-- White Sun icon (shown in dark mode so clicking switches to light mode)
 local sunDecal = Instance.new("ImageLabel")
 sunDecal.Name = "SunDecal"
 sunDecal.Size = UDim2.new(0, 16, 0, 16)
@@ -282,6 +298,7 @@ sunDecal.ScaleType = Enum.ScaleType.Fit
 sunDecal.ZIndex = themeButton.ZIndex + 2
 sunDecal.Parent = themeButton
 
+-- State Management
 local isRunning = false
 local animGeneration = 0
 local isSettingsOpen = false
